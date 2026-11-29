@@ -88,10 +88,7 @@ private struct TrafficSection: View {
 
 private struct ServerSection: View {
     @Bindable var model: AppModel
-    @State private var draft = ""
     @State private var isAdding = false
-    @State private var linkError: String?
-    @FocusState private var isFocused: Bool
 
     var body: some View {
         let links = model.config.vless.servers
@@ -107,47 +104,58 @@ private struct ServerSection: View {
                     model.forget(link)
                 }
             }
-            if isAdding || links.isEmpty {
-                TextField("Server link", text: $draft, prompt: Text("vless://…"), axis: .vertical)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .submitLabel(.done)
-                    .focused($isFocused)
-                    .onSubmit(save)
-                if let linkError {
-                    Text(linkError)
-                        .font(.callout)
-                        .foregroundStyle(.red)
+            Button("Add Server") { isAdding = true }
+                .sheet(isPresented: $isAdding) {
+                    AddServerSheet(model: model)
                 }
-                Button("Save", action: save)
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if !links.isEmpty {
-                    Button("Cancel", role: .cancel) { isAdding = false }
-                }
-            } else {
-                Button("Add Server", action: add)
-            }
         } header: {
             Text("Servers")
         }
     }
+}
 
-    private func add() {
-        draft = ""
-        linkError = nil
-        isAdding = true
-        isFocused = true
+private struct AddServerSheet: View {
+    let model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+    @State private var error: String?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Link", text: $link, prompt: Text("vless://…"), axis: .vertical)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .focused($isFocused)
+                } footer: {
+                    if let error {
+                        Text(error)
+                            .foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("Add Server")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .cancel) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(role: .confirm, action: add)
+                        .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onAppear { isFocused = true }
+        }
     }
 
-    private func save() {
-        let link = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !link.isEmpty else { return }
-        linkError = model.useLink(link)
-        guard linkError == nil else { return }
-        draft = ""
-        isAdding = false
-        isFocused = false
+    private func add() {
+        error = model.useLink(link)
+        guard error == nil else { return }
+        dismiss()
     }
 }
 
