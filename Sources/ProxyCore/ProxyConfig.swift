@@ -50,28 +50,62 @@ public struct ProxyConfig: Codable, Equatable, Sendable {
     }
 }
 
-public struct ShadowsocksConfig: Codable, Equatable, Sendable {
+/// A kind of server's saved links, and the one in use.
+public protocol SavedServers {
+    var server: String { get set }
+    var servers: [String] { get set }
+}
+
+extension SavedServers {
+    /// Saves the link, unless it is already, and uses it.
+    public mutating func use(_ link: String) {
+        if !servers.contains(link) {
+            servers.append(link)
+        }
+        server = link
+    }
+
+    /// Forgets the link; when it was in use, the first one left takes its place.
+    public mutating func forget(_ link: String) {
+        servers.removeAll { $0 == link }
+        guard server == link else { return }
+        server = servers.first ?? ""
+    }
+
+    /// The saved links with the one in use among them, which configs from before the list lack.
+    static func saved(_ servers: [String]?, with server: String) -> [String] {
+        let servers = servers ?? []
+        guard !server.isEmpty, !servers.contains(server) else { return servers }
+        return [server] + servers
+    }
+}
+
+public struct ShadowsocksConfig: Codable, Equatable, Sendable, SavedServers {
     public var isOn: Bool
-    /// The server's `ss://` link.
+    /// The `ss://` link of the server in use.
     public var server: String
+    /// Every saved `ss://` link.
+    public var servers: [String]
     /// The apps' bundle identifiers. An app's helpers, whose identifiers start with the app's and
     /// a dot (Discord's `com.hnc.Discord.helper`), go through too.
     public var apps: [String]
 
-    public init(isOn: Bool = false, server: String = "", apps: [String] = []) {
+    public init(isOn: Bool = false, server: String = "", servers: [String]? = nil, apps: [String] = []) {
         self.isOn = isOn
         self.server = server
+        self.servers = Self.saved(servers, with: server)
         self.apps = apps
     }
 
     private enum CodingKeys: String, CodingKey {
-        case isOn = "on", server, apps
+        case isOn = "on", server, servers, apps
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         isOn = try container.decodeIfPresent(Bool.self, forKey: .isOn) ?? false
         server = try container.decodeIfPresent(String.self, forKey: .server) ?? ""
+        servers = Self.saved(try container.decodeIfPresent([String].self, forKey: .servers), with: server)
         apps = try container.decodeIfPresent([String].self, forKey: .apps) ?? []
     }
 
@@ -80,24 +114,28 @@ public struct ShadowsocksConfig: Codable, Equatable, Sendable {
     }
 }
 
-public struct VLESSConfig: Codable, Equatable, Sendable {
+public struct VLESSConfig: Codable, Equatable, Sendable, SavedServers {
     public var isOn: Bool
-    /// The server's `vless://` link.
+    /// The `vless://` link of the server in use.
     public var server: String
+    /// Every saved `vless://` link.
+    public var servers: [String]
 
-    public init(isOn: Bool = false, server: String = "") {
+    public init(isOn: Bool = false, server: String = "", servers: [String]? = nil) {
         self.isOn = isOn
         self.server = server
+        self.servers = Self.saved(servers, with: server)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case isOn = "on", server
+        case isOn = "on", server, servers
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         isOn = try container.decodeIfPresent(Bool.self, forKey: .isOn) ?? false
         server = try container.decodeIfPresent(String.self, forKey: .server) ?? ""
+        servers = Self.saved(try container.decodeIfPresent([String].self, forKey: .servers), with: server)
     }
 }
 
