@@ -20,7 +20,7 @@ struct ContentView: View {
                         Text("Export Config…")
                     }
                 } footer: {
-                    Text("The same config file as Routey on the Mac. Only its VLESS server is used here.")
+                    Text("The same file as Routey on the Mac.")
                 }
             }
             .navigationTitle("Routey")
@@ -51,7 +51,7 @@ private struct ConnectionSection: View {
                     .foregroundStyle(.red)
             }
         } footer: {
-            Text("Every app goes through your VLESS server, over TCP and UDP, DNS included. Your local network stays direct.")
+            Text("Every app goes through the server, except your local network.")
         }
     }
 }
@@ -72,7 +72,7 @@ private struct TrafficSection: View {
         } header: {
             Text("Traffic")
         } footer: {
-            Text("\(traffic.connections) \(traffic.connections == 1 ? "connection" : "connections") open through the server.")
+            Text("\(traffic.connections) \(traffic.connections == 1 ? "connection" : "connections").")
         }
         .monospacedDigit()
     }
@@ -133,7 +133,7 @@ private struct ServerSection: View {
         } header: {
             Text("Servers")
         } footer: {
-            Text("Your VLESS servers' vless:// links; tap one to use it. REALITY over TCP, with the xtls-rprx-vision flow or none, like the link Xray's setup gives you.")
+            Text("Tap one to use it.")
         }
     }
 
@@ -161,21 +161,24 @@ private struct ServerRow: View {
     let use: () -> Void
 
     var body: some View {
+        // Concrete colours: inside a button, .primary and .secondary would take the tint.
         Button(action: use) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Color.primary)
                     Text(detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
                 }
                 Spacer()
                 if isInUse {
                     Image(systemName: "checkmark")
+                        .fontWeight(.semibold)
                         .foregroundStyle(.tint)
                 }
             }
+            .contentShape(Rectangle())
         }
     }
 

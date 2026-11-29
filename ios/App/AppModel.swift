@@ -110,11 +110,12 @@ final class AppModel {
         }
     }
 
-    /// A server's name and where it is, or why its link doesn't work.
+    /// A server's name, its address and the site REALITY poses as, or why its link doesn't work.
     static func summary(of link: String) -> Result<(title: String, detail: String), Error> {
         Result {
             let server = try VLESSServer(link: link)
-            return (server.name ?? server.host, "\(server.host):\(String(server.port)) · REALITY as \(server.serverName)")
+            let address = server.port == 443 ? server.host : "\(server.host):\(String(server.port))"
+            return (server.name ?? server.host, "\(address) · \(server.serverName)")
         }
     }
 
