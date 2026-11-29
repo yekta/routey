@@ -132,8 +132,6 @@ private struct ServerSection: View {
             }
         } header: {
             Text("Servers")
-        } footer: {
-            Text("Tap one to use it.")
         }
     }
 
