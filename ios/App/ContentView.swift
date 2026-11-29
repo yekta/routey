@@ -50,8 +50,6 @@ private struct ConnectionSection: View {
                     .font(.callout)
                     .foregroundStyle(.red)
             }
-        } footer: {
-            Text("Every app goes through the server, except your local network.")
         }
     }
 }
