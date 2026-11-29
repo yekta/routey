@@ -83,7 +83,7 @@ final class AppModel {
         }
     }
 
-    /// A new vless:// link; nil if it works, the reason otherwise.
+    /// Saves a vless:// link and uses it; nil if it works, the reason otherwise.
     func useLink(_ link: String) -> String? {
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
@@ -92,10 +92,30 @@ final class AppModel {
             return error.localizedDescription
         }
         var config = config
-        config.vless.server = link
+        config.vless.use(link)
         config.vless.isOn = true
         apply(config)
         return nil
+    }
+
+    /// Forgets a server; with none left, the VPN turns off.
+    func forget(_ link: String) {
+        var config = config
+        config.vless.forget(link)
+        apply(config)
+        guard config.vless.server.isEmpty else { return }
+        Task {
+            try? await TunnelControl.disconnect()
+            reloadManager()
+        }
+    }
+
+    /// A server's name and where it is, or why its link doesn't work.
+    static func summary(of link: String) -> Result<(title: String, detail: String), Error> {
+        Result {
+            let server = try VLESSServer(link: link)
+            return (server.name ?? server.host, "\(server.host):\(String(server.port)) · REALITY as \(server.serverName)")
+        }
     }
 
     // MARK: The config file
@@ -109,8 +129,8 @@ final class AppModel {
             }
         }
         var imported = try JSONDecoder().decode(ProxyConfig.self, from: Data(contentsOf: url))
-        if !imported.vless.server.isEmpty {
-            _ = try VLESSServer(link: imported.vless.server)
+        for link in imported.vless.servers {
+            _ = try VLESSServer(link: link)
         }
         imported.vless.isOn = true
         apply(imported)

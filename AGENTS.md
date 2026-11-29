@@ -52,8 +52,9 @@ whose packets lwIP turns back into TCP connections, with widgets and a Control C
   `VLESSPacketTunnel`, a UDP flow with a connection per target.
 - `DNSResolver.swift`: DNS asked of 1.1.1.1 over TCP through either server, every query on one
   shared connection under an ID of its own, as other clients do, rather than a connection each.
-- `ProxyConfig.swift`: the config (Shadowsocks's link and the apps' bundle identifiers, which also
-  match their helpers; VLESS's link; whether each is on), saved and imported as JSON, which also
+- `ProxyConfig.swift`: the config (Shadowsocks's saved links, the one in use and the apps' bundle
+  identifiers, which also match their helpers; VLESS's saved links and the one in use; whether
+  each is on), saved and imported as JSON, which also
   reads the files from before VLESS; which server a flow goes through; the messages between the
   app and the proxy, and the totals for each server.
 
@@ -107,7 +108,7 @@ whose packets lwIP turns back into TCP connections, with widgets and a Control C
   target is `RouteyApp` (the package already has a `Routey`), its product `Routey.app`; the shared
   scheme is `Routey`.
 - `App`: the SwiftUI app, a grouped form like the Mac's panel: the VPN switch and its status, the
-  live numbers while it shows, the server's link, importing and exporting the config. Also the
+  live numbers while it shows, the saved servers' links, importing and exporting the config. Also the
   App Shortcuts.
 - `Tunnel/PacketTunnelProvider.swift`: resolves the server before its DNS is in place, routes
   everything but the local network into the tunnel, and feeds `packetFlow` to a `PacketProxy`.

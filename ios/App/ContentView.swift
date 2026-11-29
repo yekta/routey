@@ -91,13 +91,25 @@ private struct TrafficSection: View {
 private struct ServerSection: View {
     @Bindable var model: AppModel
     @State private var draft = ""
-    @State private var isEditing = false
+    @State private var isAdding = false
     @State private var linkError: String?
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        let links = model.config.vless.servers
         Section {
-            if isEditing || model.server == nil {
+            ForEach(links, id: \.self) { link in
+                ServerRow(summary: AppModel.summary(of: link), isInUse: link == model.config.vless.server) {
+                    guard link != model.config.vless.server else { return }
+                    _ = model.useLink(link)
+                }
+            }
+            .onDelete { offsets in
+                for link in offsets.map({ links[$0] }) {
+                    model.forget(link)
+                }
+            }
+            if isAdding || links.isEmpty {
                 TextField("Server link", text: $draft, prompt: Text("vless://…"), axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -112,40 +124,23 @@ private struct ServerSection: View {
                 }
                 Button("Save", action: save)
                     .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                if model.server != nil {
-                    Button("Cancel", role: .cancel) { isEditing = false }
+                if !links.isEmpty {
+                    Button("Cancel", role: .cancel) { isAdding = false }
                 }
             } else {
-                switch model.server {
-                case let .success(server):
-                    LabeledContent {
-                        Button("Change", action: edit)
-                    } label: {
-                        Text(server.name ?? server.host)
-                        Text("\(server.host):\(String(server.port)) · REALITY as \(server.serverName)")
-                    }
-                case let .failure(error):
-                    LabeledContent {
-                        Button("Change", action: edit)
-                    } label: {
-                        Text("The saved link doesn't work")
-                        Text(error.localizedDescription)
-                    }
-                case nil:
-                    EmptyView()
-                }
+                Button("Add Server", action: add)
             }
         } header: {
-            Text("Server")
+            Text("Servers")
         } footer: {
-            Text("Your VLESS server's vless:// link: REALITY over TCP, with the xtls-rprx-vision flow or none, like the link Xray's setup gives you.")
+            Text("Your VLESS servers' vless:// links; tap one to use it. REALITY over TCP, with the xtls-rprx-vision flow or none, like the link Xray's setup gives you.")
         }
     }
 
-    private func edit() {
+    private func add() {
         draft = ""
         linkError = nil
-        isEditing = true
+        isAdding = true
         isFocused = true
     }
 
@@ -155,8 +150,45 @@ private struct ServerSection: View {
         linkError = model.useLink(link)
         guard linkError == nil else { return }
         draft = ""
-        isEditing = false
+        isAdding = false
         isFocused = false
+    }
+}
+
+private struct ServerRow: View {
+    let summary: Result<(title: String, detail: String), Error>
+    let isInUse: Bool
+    let use: () -> Void
+
+    var body: some View {
+        Button(action: use) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .foregroundStyle(.primary)
+                    Text(detail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if isInUse {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(.tint)
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        guard case let .success(server) = summary else { return "A link that doesn't work" }
+        return server.title
+    }
+
+    private var detail: String {
+        switch summary {
+        case let .success(server): return server.detail
+        case let .failure(error): return error.localizedDescription
+        }
     }
 }
 

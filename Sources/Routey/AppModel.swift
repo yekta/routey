@@ -118,6 +118,47 @@ final class AppModel {
         launchesAtLogin = SMAppService.mainApp.status == .enabled
     }
 
+    // MARK: Servers
+
+    func links(_ kind: UpstreamKind) -> [String] {
+        kind == .shadowsocks ? config.shadowsocks.servers : config.vless.servers
+    }
+
+    func linkInUse(_ kind: UpstreamKind) -> String {
+        kind == .shadowsocks ? config.shadowsocks.server : config.vless.server
+    }
+
+    func use(_ link: String, for kind: UpstreamKind) {
+        switch kind {
+        case .shadowsocks: config.shadowsocks.use(link)
+        case .vless: config.vless.use(link)
+        }
+    }
+
+    /// Forgets a server; with none left, its switch turns off.
+    func forget(_ link: String, for kind: UpstreamKind) {
+        switch kind {
+        case .shadowsocks: config.shadowsocks.forget(link)
+        case .vless: config.vless.forget(link)
+        }
+        guard linkInUse(kind).isEmpty, config.isOn(kind) else { return }
+        setOn(kind, false)
+    }
+
+    /// A server's name and where it is, or why its link doesn't work.
+    static func summary(of link: String, kind: UpstreamKind) -> Result<(title: String, detail: String), Error> {
+        Result {
+            switch kind {
+            case .shadowsocks:
+                let server = try Server(link: link)
+                return (server.name ?? server.host, "\(server.host):\(String(server.port)) · \(server.method.rawValue)")
+            case .vless:
+                let server = try VLESSServer(link: link)
+                return (server.name ?? server.host, "\(server.host):\(String(server.port)) · REALITY as \(server.serverName)")
+            }
+        }
+    }
+
     // MARK: Apps
 
     func routes(_ bundleID: String) -> Bool {
@@ -138,11 +179,11 @@ final class AppModel {
 
     func importConfig(from url: URL) throws {
         var imported = try JSONDecoder().decode(ProxyConfig.self, from: Data(contentsOf: url))
-        if !imported.shadowsocks.server.isEmpty {
-            _ = try Server(link: imported.shadowsocks.server)
+        for link in imported.shadowsocks.servers {
+            _ = try Server(link: link)
         }
-        if !imported.vless.server.isEmpty {
-            _ = try VLESSServer(link: imported.vless.server)
+        for link in imported.vless.servers {
+            _ = try VLESSServer(link: link)
         }
         // What is on stays as it is; the file only brings the servers and apps.
         imported.shadowsocks.isOn = config.shadowsocks.isOn

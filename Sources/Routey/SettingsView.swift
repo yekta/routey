@@ -222,14 +222,14 @@ private struct GettingStartedSection: View {
         Section {
             switch kind {
             case .shadowsocks:
-                Step(number: 1, title: "Paste your server's ss:// link", detail: "In Server, below, then click Save.",
+                Step(number: 1, title: "Paste your server's ss:// link", detail: "In Servers, below, then click Save.",
                      isDone: (try? model.shadowsocksServer?.get()) != nil, isMissing: showsMissingSteps)
                 Step(number: 2, title: "Add the apps to send through it", detail: "In Apps, below: Add App…, then Discord, for example.",
                      isDone: !model.config.shadowsocks.apps.isEmpty, isMissing: showsMissingSteps)
                 Step(number: 3, title: "Turn it on", detail: "With the switch above. The first time, macOS asks you to allow it.",
                      isDone: false, isMissing: false)
             case .vless:
-                Step(number: 1, title: "Paste your server's vless:// link", detail: "In Server, below, then click Save.",
+                Step(number: 1, title: "Paste your server's vless:// link", detail: "In Servers, below, then click Save.",
                      isDone: (try? model.vlessServer?.get()) != nil, isMissing: showsMissingSteps)
                 Step(number: 2, title: "Turn it on", detail: "With the switch above. Every app goes through it, except those Shadowsocks sends.",
                      isDone: false, isMissing: false)
@@ -359,12 +359,21 @@ private struct ServerSection: View {
     @Bindable var model: AppModel
     let kind: UpstreamKind
     @State private var draft = ""
-    @State private var isEditing = false
+    @State private var isAdding = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
+        let links = model.links(kind)
         Section {
-            if isEditing || link.isEmpty {
+            ForEach(links, id: \.self) { link in
+                ServerRow(
+                    summary: AppModel.summary(of: link, kind: kind),
+                    isInUse: link == model.linkInUse(kind),
+                    use: { model.use(link, for: kind) },
+                    forget: { model.forget(link, for: kind) }
+                )
+            }
+            if isAdding || links.isEmpty {
                 TextField("Server link", text: $draft, prompt: Text(kind == .shadowsocks ? "ss://…" : "vless://…"))
                     .labelsHidden()
                     .focused($isFocused)
@@ -376,88 +385,98 @@ private struct ServerSection: View {
                 }
                 HStack {
                     Spacer()
-                    if !link.isEmpty {
-                        Button("Cancel") { isEditing = false }
+                    if !links.isEmpty {
+                        Button("Cancel") { isAdding = false }
                     }
                     Button("Save", action: save)
                         .buttonStyle(.borderedProminent)
                         .disabled(draft.isEmpty || draftError != nil)
                 }
             } else {
-                switch summary {
-                case let .success(server):
-                    LabeledContent {
-                        Button("Change…", action: edit)
-                    } label: {
-                        Text(server.title)
-                        Text(server.detail)
-                    }
-                case let .failure(error):
-                    LabeledContent {
-                        Button("Change…", action: edit)
-                    } label: {
-                        Text("The saved link doesn't work")
-                        Text(error.localizedDescription)
-                    }
-                case nil:
-                    EmptyView()
+                HStack {
+                    Spacer()
+                    Button("Add Server…", action: add)
                 }
             }
         } header: {
-            Text("Server")
+            Text("Servers")
         } footer: {
             switch kind {
             case .shadowsocks:
-                Text("Your Shadowsocks server's ss:// link. aes-128-gcm, aes-256-gcm, chacha20-ietf-poly1305 and the 2022-blake3 AES ciphers work.")
+                Text("Your Shadowsocks servers' ss:// links; click one to use it. aes-128-gcm, aes-256-gcm, chacha20-ietf-poly1305 and the 2022-blake3 AES ciphers work.")
                     .settingsFooter()
             case .vless:
-                Text("Your VLESS server's vless:// link: REALITY over TCP, with the xtls-rprx-vision flow or none, like the link Xray's setup gives you.")
+                Text("Your VLESS servers' vless:// links; click one to use it. REALITY over TCP, with the xtls-rprx-vision flow or none, like the link Xray's setup gives you.")
                     .settingsFooter()
             }
-        }
-    }
-
-    private var link: String {
-        kind == .shadowsocks ? model.config.shadowsocks.server : model.config.vless.server
-    }
-
-    private var summary: Result<(title: String, detail: String), Error>? {
-        switch kind {
-        case .shadowsocks:
-            return model.shadowsocksServer?.map { ($0.name ?? $0.host, "\($0.host):\(String($0.port)) · \($0.method.rawValue)") }
-        case .vless:
-            return model.vlessServer?.map { ($0.name ?? $0.host, "\($0.host):\(String($0.port)) · REALITY as \($0.serverName)") }
         }
     }
 
     private var draftError: String? {
         guard !draft.isEmpty else { return nil }
-        do {
-            switch kind {
-            case .shadowsocks: _ = try Server(link: draft)
-            case .vless: _ = try VLESSServer(link: draft)
-            }
-            return nil
-        } catch {
-            return error.localizedDescription
-        }
+        guard case let .failure(error) = AppModel.summary(of: link, kind: kind) else { return nil }
+        return error.localizedDescription
     }
 
-    private func edit() {
+    private var link: String {
+        draft.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func add() {
         draft = ""
-        isEditing = true
+        isAdding = true
         isFocused = true
     }
 
     private func save() {
         guard !draft.isEmpty, draftError == nil else { return }
-        let link = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch kind {
-        case .shadowsocks: model.config.shadowsocks.server = link
-        case .vless: model.config.vless.server = link
-        }
+        model.use(link, for: kind)
         draft = ""
-        isEditing = false
+        isAdding = false
+    }
+}
+
+private struct ServerRow: View {
+    let summary: Result<(title: String, detail: String), Error>
+    let isInUse: Bool
+    let use: () -> Void
+    let forget: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: use) {
+                HStack(spacing: 8) {
+                    Image(systemName: isInUse ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isInUse ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .font(.title3)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                        Text(detail)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+                Button("Forget", systemImage: "minus.circle.fill", action: forget)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help("Forget \(title)")
+        }
+    }
+
+    private var title: String {
+        guard case let .success(server) = summary else { return "A link that doesn't work" }
+        return server.title
+    }
+
+    private var detail: String {
+        switch summary {
+        case let .success(server): return server.detail
+        case let .failure(error): return error.localizedDescription
+        }
     }
 }
 

@@ -170,6 +170,23 @@ func clientHello(serverName: String?) -> Data {
         #expect(try JSONDecoder().decode(ProxyConfig.self, from: JSONEncoder().encode(config)) == config)
     }
 
+    @Test func savesEveryServerAndUsesOne() throws {
+        var config = try JSONDecoder().decode(VLESSConfig.self, from: Data(#"{"on": true, "server": "vless://a"}"#.utf8))
+        #expect(config.servers == ["vless://a"])
+        config.use("vless://b")
+        config.use("vless://a")
+        #expect(config.servers == ["vless://a", "vless://b"])
+        #expect(config.server == "vless://a")
+        config.forget("vless://b")
+        #expect(config.server == "vless://a")
+        config.use("vless://b")
+        config.forget("vless://b")
+        #expect(config.server == "vless://a")
+        config.forget("vless://a")
+        #expect(config.server.isEmpty)
+        #expect(config.servers.isEmpty)
+    }
+
     @Test func shadowsocksAppsFirstThenVLESSForTheRest() throws {
         let shadowsocks = try Server(method: .aes256GCM, password: "pw", host: "1.2.3.4", port: 1)
         let vless = try VLESSServer(link: VLESSLinkTests.link)
